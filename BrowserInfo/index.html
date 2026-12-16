@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser Info</title>
+<style>
+:root {
+  --bg: #f4f5f7; --card: #fff; --fg: #1b1f24; --muted: #66707c; --line: #e2e5ea;
+  --accent: #2f6fed; --ok: #1a8f4b; --bad: #c2362e; --warn: #b36b00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14161a; --card: #1d2026; --fg: #e8eaee; --muted: #8d97a5; --line: #2c3139;
+    --accent: #6c9cff; --ok: #4cc47e; --bad: #ff7b72; --warn: #e0a64a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { margin: 0 0 4px; font-size: 1.7rem; }
+.sub { margin: 0 0 20px; color: var(--muted); }
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  padding: 16px 20px; margin-bottom: 16px;
+}
+.card h2 { margin: 0 0 10px; font-size: 1.05rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 10px 20px; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+dd .main { font-weight: 600; font-size: 1.1rem; }
+.how { display: block; color: var(--muted); font-size: .85rem; }
+.tag {
+  display: inline-block; font-size: .72rem; padding: 1px 7px; margin-left: 6px; vertical-align: middle;
+  border: 1px solid var(--line); border-radius: 99px; color: var(--muted); font-weight: 400;
+}
+.level { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+.bar { height: 8px; border-radius: 4px; background: var(--line); margin: 8px 0 4px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+.score { color: var(--muted); font-size: .9rem; }
+details { margin-top: 10px; }
+summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+.grp { margin: 10px 0 0; font-weight: 600; font-size: .9rem; }
+.grp span { font-weight: 400; color: var(--muted); }
+ul.t { list-style: none; margin: 4px 0 0; padding: 0; columns: 2 260px; font-size: .9rem; }
+ul.t li { break-inside: avoid; padding: 1px 0; }
+.y::before { content: "\2713\00a0"; color: var(--ok); font-weight: 700; }
+.n::before { content: "\2717\00a0"; color: var(--bad); font-weight: 700; }
+.n { color: var(--muted); }
+.warn { color: var(--warn); }
+.ok { color: var(--ok); }
+pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; font-size: .8rem; color: var(--muted); }
+button {
+  font: inherit; font-size: .9rem; padding: 6px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); color: var(--fg);
+}
+button:hover { border-color: var(--accent); }
+.foot { color: var(--muted); font-size: .85rem; }
+@media (max-width: 520px) { dl { grid-template-columns: 1fr; gap: 2px; } dd { margin-bottom: 10px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Browser Info</h1>
+  <p class="sub">What this browser is, what it is built on, and which web standards it supports.</p>
+
+  <section class="card"><h2>Browser &amp; engines</h2><dl id="identity"><dt>Detecting&hellip;</dt><dd></dd></dl></section>
+
+  <section class="card" id="std-html"></section>
+  <section class="card" id="std-css"></section>
+  <section class="card" id="std-js"></section>
+
+  <section class="card">
+    <h2>Raw data</h2>
+    <details open><summary>What the browser reports about itself</summary><pre id="raw"></pre></details>
+    <p style="margin:14px 0 0"><button id="copy" type="button">Copy report as text</button> <span id="copied" class="foot"></span></p>
+  </section>
+
+  <p class="foot">
+    Standards support is measured with quick feature probes run in this browser, not full conformance suites,
+    so read it as a high-level guide. Browser identity comes from the User-Agent string and Client Hints, which
+    can be spoofed or frozen; versions marked <em>derived</em> are inferred from other values. Firefox forks that
+    keep Firefox&rsquo;s User-Agent (LibreWolf, Tor Browser, Floorp, Zen&hellip;) cannot be told apart from Firefox.
+  </p>
+</main>
+
+<script>
+'use strict';
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = (s) => String(s).toLowerCase().replace(/[^a-z]/g, '');
+const safe = (fn) => { try { return !!fn(); } catch (e) { return false; } };
+
+/* ------------------------------------------------------------------ */
+/* Browser identification                                             */
+/* ------------------------------------------------------------------ */
+
+const PARENTS = {
+  chromium: { name: 'Chromium', note: 'the open-source project this browser is built from (Blink + V8)' },
+  firefox:  { name: 'Mozilla Firefox', note: 'a fork of Firefox (Gecko)' },
+  ios:      { name: 'Apple WebKit / Safari', note: 'a shell around WebKit, which Apple requires for iOS browsers' },
+  system:   { name: 'The operating system’s web engine', note: 'this browser wraps the platform engine rather than shipping its own' },
+};
+
+// [user-agent regex, display name, parent key, legacy engine hint]
+const RULES = [
+  [/EdgiOS\/([\d.]+)/,         'Microsoft Edge (iOS)',      'ios'],
+  [/EdgA\/([\d.]+)/,           'Microsoft Edge (Android)',  'chromium'],
+  [/Edg\/([\d.]+)/,            'Microsoft Edge',            'chromium'],
+  [/Edge\/([\d.]+)/,           'Microsoft Edge Legacy',     null],
+  [/OPR\/([\d.]+)/,            'Opera',                     'chromium'],
+  [/OPT\/([\d.]+)/,            'Opera Touch',               'chromium'],
+  [/OPiOS\/([\d.]+)/,          'Opera (iOS)',               'ios'],
+  [/Vivaldi\/([\d.]+)/,        'Vivaldi',                   'chromium'],
+  [/SamsungBrowser\/([\d.]+)/, 'Samsung Internet',          'chromium'],
+  [/YaBrowser\/([\d.]+)/,      'Yandex Browser',            'chromium'],
+  [/UCBrowser\/([\d.]+)/,      'UC Browser',                'chromium'],
+  [/Silk\/([\d.]+)/,           'Amazon Silk',               'chromium'],
+  [/Whale\/([\d.]+)/,          'Naver Whale',               'chromium'],
+  [/DuckDuckGo\/([\d.]+)/,     'DuckDuckGo',                'system'],
+  [/FxiOS\/([\d.]+)/,          'Firefox (iOS)',             'ios'],
+  [/CriOS\/([\d.]+)/,          'Chrome (iOS)',              'ios'],
+  [/Waterfox\/([\d.]+)/,       'Waterfox',                  'firefox'],
+  [/PaleMoon\/([\d.]+)/,       'Pale Moon',                 'firefox'],
+  [/SeaMonkey\/([\d.]+)/,      'SeaMonkey',                 'firefox'],
+  [/Firefox\/([\d.]+)/,        'Firefox',                   null],
+  [/Electron\/([\d.]+)/,       'Electron app',              'chromium'],
+  [/HeadlessChrome\/([\d.]+)/, 'Headless Chrome',           'chromium'],
+  [/; wv\).*Chrome\/([\d.]+)/, 'Android WebView',           'chromium'],
+  [/Chrome\/([\d.]+)/,         'Google Chrome',             'chromium'],
+  [/Version\/([\d.]+).*Safari\//, 'Safari',                 null],
+  [/MSIE ([\d.]+)|Trident\/.*rv:([\d.]+)/, 'Internet Explorer', null],
+  [/Opera\/.*Version\/([\d.]+)|Opera[ /]([\d.]+)/, 'Opera (Presto)', null],
+];
+
+function isIOS(ua) {
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+function identify(ua, brands, isBrave) {
+  const info = { name: 'Unknown browser', version: null, how: 'User-Agent string', parent: null, notes: [] };
+  let parentKey = null;
+
+  for (const [re, name, p] of RULES) {
+    const m = ua.match(re);
+    if (m) { info.name = name; info.version = m[1] || m[2] || null; parentKey = p; break; }
+  }
+  if (info.name === 'Unknown browser' && isIOS(ua) && /AppleWebKit/.test(ua)) {
+    info.name = 'iOS in-app browser (WebView)'; parentKey = 'ios';
+  }
+
+  // Client Hints: the Chrome-family UA string is frozen ("120.0.0.0"), so prefer the full versions here.
+  const real = brands.filter((b) => !/not.?a.?brand/i.test(b.brand));
+  const chromiumEntry = real.find((b) => b.brand === 'Chromium');
+  const branded = real.find((b) => b.brand !== 'Chromium');
+  info.chromiumVersion = chromiumEntry ? chromiumEntry.version
+    : (/Chrome\/([\d.]+)/.exec(ua) || [])[1] || null;
+
+  if (info.name === 'Google Chrome' && !isBrave) {
+    if (!branded && chromiumEntry) {
+      info.name = 'Chromium (unbranded)'; parentKey = null;
+      info.notes.push('Reports only the "Chromium" brand: plain Chromium or an unbranded build.');
+    } else if (branded && norm(branded.brand) !== 'googlechrome') {
+      info.name = branded.brand; info.version = branded.version; info.how = 'User-Agent Client Hints';
+      info.notes.push('Name taken from Client Hints; this is a Chromium-based browser.');
+    }
+  }
+  if (branded && norm(branded.brand).includes(norm(info.name)) || branded && norm(info.name).includes(norm(branded.brand))) {
+    if (branded.version) { info.version = branded.version; info.how = 'User-Agent Client Hints'; }
+  }
+  if (isBrave) {
+    info.name = 'Brave'; parentKey = 'chromium'; info.version = null; info.how = 'navigator.brave';
+    info.notes.push('Brave does not expose its own version to web pages' +
+      (info.chromiumVersion ? '; it is built on Chromium ' + info.chromiumVersion + '.' : '.'));
+  }
+  if (!info.version) info.version = 'not exposed';
+
+  if (parentKey) info.parent = PARENTS[parentKey];
+  else if (/Google Chrome/.test(info.name)) info.parent = PARENTS.chromium;
+  return info;
+}
+
+function engineOf(ua, b) {
+  const webkit = (/AppleWebKit\/([\d.]+)/.exec(ua) || [])[1] || null;
+  const e = { name: 'Unknown', version: null, how: 'from User-Agent string', webkit, notes: [] };
+  let m;
+  if (isIOS(ua)) {
+    Object.assign(e, { name: 'WebKit', version: webkit });
+    e.notes.push('Every iOS browser renders with Apple’s WebKit (outside the EU).');
+  } else if ((m = /Trident\/([\d.]+)/.exec(ua))) {
+    Object.assign(e, { name: 'Trident', version: m[1] });
+  } else if ((m = /Edge\/([\d.]+)/.exec(ua))) {
+    Object.assign(e, { name: 'EdgeHTML', version: m[1] });
+  } else if ((m = /Goanna\/([\d.]+)/.exec(ua))) {
+    Object.assign(e, { name: 'Goanna', version: m[1] });
+    e.notes.push('Goanna is Pale Moon’s fork of Gecko.');
+  } else if (/Gecko\/\d/.test(ua) && (m = /rv:([\d.]+)/.exec(ua))) {
+    Object.assign(e, { name: 'Gecko', version: m[1] });
+  } else if (b.chromiumVersion) {
+    Object.assign(e, { name: 'Blink', version: b.chromiumVersion, how: 'same as the Chromium version (Blink ships inside Chromium)' });
+    if (webkit) e.notes.push('The "AppleWebKit/' + webkit + '" and "Safari/" tokens in the User-Agent are frozen compatibility strings, not the real engine.');
+  } else if (webkit) {
+    Object.assign(e, { name: 'WebKit', version: webkit });
+  } else if ((m = /Presto\/([\d.]+)/.exec(ua))) {
+    Object.assign(e, { name: 'Presto', version: m[1] });
+  }
+  return e;
+}
+
+function jsEngineOf(e, ua, b) {
+  const j = { name: 'Unknown', version: 'not exposed', how: '' };
+  const major = parseInt(e.version, 10);
+  switch (e.name) {
+    case 'Blink':
+      j.name = 'V8';
+      if (major >= 70) {
+        j.version = Math.floor(major / 10) + '.' + (major % 10);
+        j.how = 'derived: V8 ships in lockstep with Chromium (Chromium ' + major + ' → V8 ' + j.version + ')';
+      } else j.how = 'V8 does not report its version to pages';
+      break;
+    case 'Gecko':
+      j.name = 'SpiderMonkey'; j.version = e.version;
+      j.how = 'derived: SpiderMonkey is released with Gecko ' + e.version;
+      break;
+    case 'Goanna':
+      j.name = 'SpiderMonkey (UXP fork)'; j.how = 'Pale Moon uses its own fork; version not exposed'; break;
+    case 'WebKit':
+      j.name = 'JavaScriptCore';
+      j.version = 'built into WebKit ' + (e.version || '?');
+      j.how = 'JavaScriptCore has no separate public version; it is versioned with WebKit';
+      break;
+    case 'Trident': case 'EdgeHTML':
+      j.name = 'Chakra'; j.how = 'version not exposed'; break;
+    case 'Presto':
+      j.name = 'Carakan'; j.how = 'version not exposed'; break;
+  }
+  return j;
+}
+
+// Behavioural fingerprint of the JS engine (independent of the User-Agent string).
+function probeJsEngine() {
+  try { null.x; } catch (e) {
+    const stack = String(e.stack || '');
+    if (/^\s+at /m.test(stack)) return 'V8';
+    if ('fileName' in e || 'lineNumber' in e) return 'SpiderMonkey';
+    if ('sourceURL' in e || ('line' in e && 'column' in e)) return 'JavaScriptCore';
+    if ('description' in e && 'number' in e) return 'Chakra';
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Standards probes                                                   */
+/* ------------------------------------------------------------------ */
+
+const canEval = safe(() => new Function('return 1')() === 1);
+const syn = (code) => () => { new Function(code); return true; };
+const val = (expr) => () => new Function('return (' + expr + ')')();
+const css = (prop, v) => () => window.CSS && CSS.supports(prop, v);
+const sel = (s) => () => window.CSS && CSS.supports('selector(' + s + ')');
+
+function cssNesting() {
+  const st = document.createElement('style');
+  st.textContent = '.x{ .y{color:red} }';
+  document.head.appendChild(st);
+  try { const r = st.sheet.cssRules[0]; return !!(r && r.cssRules && r.cssRules.length === 1); }
+  finally { st.remove(); }
+}
+
+const HTML_CORE = [
+  ['Canvas 2D', () => document.createElement('canvas').getContext('2d')],
+  ['Audio / video elements', () => document.createElement('video').canPlayType],
+  ['Form input types (date, range, email)', () => ['date', 'range', 'email'].every((t) => { const i = document.createElement('input'); i.type = t; return i.type === t; })],
+  ['Web Storage', () => window.localStorage],
+  ['Web Workers', () => window.Worker],
+  ['History API', () => history.pushState],
+  ['Drag and drop', () => 'draggable' in document.createElement('div')],
+  ['<template> element', () => 'content' in document.createElement('template')],
+  ['Geolocation', () => 'geolocation' in navigator],
+];
+const HTML_MODERN = [
+  ['<dialog> element', () => window.HTMLDialogElement],
+  ['Popover attribute', () => 'popover' in HTMLElement.prototype],
+  ['Custom elements', () => window.customElements],
+  ['Shadow DOM', () => Element.prototype.attachShadow],
+  ['Declarative Shadow DOM (setHTMLUnsafe)', () => Element.prototype.setHTMLUnsafe],
+  ['Lazy-loading images (loading=lazy)', () => 'loading' in HTMLImageElement.prototype],
+  ['<picture> / responsive images', () => window.HTMLPictureElement],
+  ['inert attribute', () => 'inert' in HTMLElement.prototype],
+];
+
+const CSS_CORE = [
+  ['Flexbox', css('display', 'flex')],
+  ['Grid', css('display', 'grid')],
+  ['Custom properties (variables)', css('color', 'var(--x)')],
+  ['calc()', css('width', 'calc(1px + 1%)')],
+  ['Transforms, transitions & animations', () => css('transform', 'rotate(1deg)')() && css('transition', 'all 1s')() && css('animation', 'a 1s')()],
+  ['Media queries', () => window.matchMedia && matchMedia('(min-width:1px)').matches],
+  ['Selectors 3 (:nth-child, :not)', sel(':nth-child(2n):not(.a)')],
+];
+const CSS_MODERN = [
+  [':is() / :where()', sel(':is(a, b)')],
+  [':has()', sel(':has(a)')],
+  ['Container queries', css('container-type', 'inline-size')],
+  ['Nesting', cssNesting],
+  ['Cascade layers (@layer)', () => window.CSSLayerBlockRule],
+  ['Subgrid', css('grid-template-columns', 'subgrid')],
+  ['color-mix() & oklch()', () => css('color', 'color-mix(in srgb, red, blue)')() && css('color', 'oklch(0.5 0.2 200)')()],
+  ['aspect-ratio, gap & clamp()', () => css('aspect-ratio', '1/1')() && css('width', 'clamp(1px, 2px, 3px)')()],
+  ['@property (typed variables)', () => window.CSSPropertyRule],
+  ['View transitions', () => 'startViewTransition' in document],
+  ['Scroll-driven animations', css('animation-timeline', 'scroll()')],
+  ['Anchor positioning', css('anchor-name', '--a')],
+];
+
+const ES = [
+  { year: 2015, label: 'ES2015 (ES6)', tests: [
+    ['let / const, arrow functions, template strings', syn('let a=1;const b=()=>`${a}`;')],
+    ['Classes', syn('class A{constructor(){}}')],
+    ['Destructuring & spread', syn('const [a,...r]=[1];const {x}={x:1};f(...r)')],
+    ['Promise, Map, Set, Symbol', val('Promise && Map && Set && Symbol')],
+  ]},
+  { year: 2016, label: 'ES2016', tests: [
+    ['Array.prototype.includes', val('[].includes')],
+    ['Exponent operator (**)', syn('2**3')],
+  ]},
+  { year: 2017, label: 'ES2017', tests: [
+    ['async / await', syn('async function f(){await 1}')],
+    ['Object.entries / values', val('Object.entries && Object.values')],
+  ]},
+  { year: 2018, label: 'ES2018', tests: [
+    ['Object rest / spread', syn('const a={...{}};const {x,...r}=a')],
+    ['Async iteration (for await)', syn('async function f(){for await(const x of []){}}')],
+    ['Promise.prototype.finally', val('Promise.prototype.finally')],
+    ['RegExp named groups & lookbehind', syn('/(?<n>a)(?<=b)/')],
+  ]},
+  { year: 2019, label: 'ES2019', tests: [
+    ['Array.prototype.flat / flatMap', val('[].flat && [].flatMap')],
+    ['Object.fromEntries', val('Object.fromEntries')],
+    ['Optional catch binding', syn('try{}catch{}')],
+  ]},
+  { year: 2020, label: 'ES2020', tests: [
+    ['Optional chaining (?.)', syn('a?.b')],
+    ['Nullish coalescing (??)', syn('a??b')],
+    ['BigInt', val('typeof BigInt === "function"')],
+    ['globalThis, Promise.allSettled, matchAll', val('globalThis && Promise.allSettled && "".matchAll')],
+  ]},
+  { year: 2021, label: 'ES2021', tests: [
+    ['Logical assignment (||=, &&=, ??=)', syn('let a;a||=1;a&&=2;a??=3')],
+    ['Numeric separators', syn('1_000')],
+    ['String.prototype.replaceAll', val('"".replaceAll')],
+    ['Promise.any, WeakRef', val('Promise.any && WeakRef')],
+  ]},
+  { year: 2022, label: 'ES2022', tests: [
+    ['Class fields, private members, static blocks', syn('class A{x=1;#p=2;static s=3;#m(){}static{}}')],
+    ['.at(), Object.hasOwn', val('[].at && Object.hasOwn')],
+    ['Error cause', val('new Error("x",{cause:1}).cause === 1')],
+    ['RegExp match indices (d flag)', syn('/a/d')],
+  ]},
+  { year: 2023, label: 'ES2023', tests: [
+    ['findLast / findLastIndex', val('[].findLast && [].findLastIndex')],
+    ['Change-array-by-copy (toSorted, toReversed, with)', val('[].toSorted && [].toReversed && [].with')],
+  ]},
+  { year: 2024, label: 'ES2024', tests: [
+    ['Object.groupBy / Map.groupBy', val('Object.groupBy && Map.groupBy')],
+    ['Promise.withResolvers', val('Promise.withResolvers')],
+    ['String isWellFormed / toWellFormed', val('"".isWellFormed && "".toWellFormed')],
+    ['RegExp v flag', syn('/[\\p{L}--[a-z]]/v')],
+  ]},
+  { year: 2025, label: 'ES2025', tests: [
+    ['Set methods (union, intersection, …)', val('new Set().union')],
+    ['Iterator helpers', val('typeof Iterator === "function" && Iterator.prototype.map')],
+    ['Promise.try', val('Promise.try')],
+    ['RegExp.escape', val('RegExp.escape')],
+  ]},
+];
+
+const runTests = (tests) => tests.map(([name, fn]) => ({ name, ok: safe(fn) }));
+const count = (r) => r.filter((t) => t.ok).length;
+
+function renderGroup(title, results, sub) {
+  return '<p class="grp">' + esc(title) + ' <span>' + count(results) + '/' + results.length +
+    (sub ? ' · ' + esc(sub) : '') + '</span></p><ul class="t">' +
+    results.map((t) => '<li class="' + (t.ok ? 'y' : 'n') + '">' + esc(t.name) + '</li>').join('') + '</ul>';
+}
+
+function renderCard(el, title, level, pct, scoreText, groupsHtml) {
+  el.innerHTML = '<h2>' + esc(title) + '</h2><div class="level">' + esc(level) + '</div>' +
+    '<div class="bar"><i style="width:' + Math.round(pct * 100) + '%"></i></div>' +
+    '<div class="score">' + esc(scoreText) + '</div>' +
+    '<details><summary>Show feature probes</summary>' + groupsHtml + '</details>';
+}
+
+/* ------------------------------------------------------------------ */
+/* Main                                                               */
+/* ------------------------------------------------------------------ */
+
+async function main() {
+  const ua = navigator.userAgent;
+  const uad = navigator.userAgentData;
+  let brands = [], highEntropy = null;
+  if (uad) {
+    brands = uad.brands || [];
+    try {
+      highEntropy = await uad.getHighEntropyValues(['fullVersionList', 'uaFullVersion', 'platform', 'platformVersion']);
+      if (highEntropy.fullVersionList && highEntropy.fullVersionList.length) brands = highEntropy.fullVersionList;
+    } catch (e) { /* denied or unsupported: stay with low-entropy brands */ }
+  }
+  let isBrave = false;
+  try { isBrave = !!(navigator.brave && await navigator.brave.isBrave()); } catch (e) { /* ignore */ }
+
+  const b = identify(ua, brands, isBrave);
+  const e = engineOf(ua, b);
+  const j = jsEngineOf(e, ua, b);
+  const probed = probeJsEngine();
+  const claimed = j.name.replace(/ \(.*\)/, '');
+  const mismatch = probed && claimed !== 'Unknown' && probed !== claimed;
+
+  const report = [];
+  const rows = [];
+  const row = (label, main, how, extra) => {
+    rows.push('<dt>' + esc(label) + '</dt><dd><span class="main">' + esc(main) + '</span>' +
+      (how ? '<span class="how">' + esc(how) + '</span>' : '') + (extra || '') + '</dd>');
+    report.push(label + ': ' + main + (how ? ' (' + how + ')' : ''));
+  };
+
+  row('Browser', b.name + (b.version === 'not exposed' ? '' : ' ' + b.version),
+      b.version === 'not exposed' ? 'version not exposed' : 'from ' + b.how);
+  b.notes.forEach((n) => rows[rows.length - 1] = rows[rows.length - 1].replace('</dd>', '<span class="how">' + esc(n) + '</span></dd>'));
+
+  row('Based on', b.parent ? b.parent.name : 'Nothing: this is an original / upstream browser',
+      b.parent ? b.parent.note : '');
+  row('HTML / CSS engine', e.name + (e.version ? ' ' + e.version : ''), e.how);
+  e.notes.forEach((n) => rows[rows.length - 1] = rows[rows.length - 1].replace('</dd>', '<span class="how">' + esc(n) + '</span></dd>'));
+
+  row('JavaScript engine', j.name + (/not exposed/.test(j.version) ? '' : ' ' + j.version), j.how);
+  const check = !probed ? { cls: '', text: 'Runtime check: could not identify the engine by behaviour.' }
+    : mismatch ? { cls: 'warn', text: 'Runtime check: the engine behaves like ' + probed + ', not ' + claimed + '. The User-Agent may be spoofed or modified.' }
+    : { cls: 'ok', text: 'Runtime check: behaves like ' + probed + ', consistent with the User-Agent.' };
+  rows[rows.length - 1] = rows[rows.length - 1].replace('</dd>', '<span class="how ' + check.cls + '">' + esc(check.text) + '</span></dd>');
+  report.push(check.text);
+  document.getElementById('identity').innerHTML = rows.join('');
+
+  // --- HTML ---
+  const hc = runTests(HTML_CORE), hm = runTests(HTML_MODERN);
+  const hCore = count(hc) === hc.length, hModShare = count(hm) / hm.length;
+  const hLevel = !hCore ? 'Partial HTML5'
+    : hModShare === 1 ? 'HTML Living Standard (current)'
+    : hModShare >= 0.5 ? 'HTML5 + most of the Living Standard' : 'HTML5';
+  renderCard(document.getElementById('std-html'), 'HTML', hLevel, (count(hc) + count(hm)) / (hc.length + hm.length),
+    'HTML5 core ' + count(hc) + '/' + hc.length + ' · Living Standard additions ' + count(hm) + '/' + hm.length,
+    renderGroup('HTML5 core', hc) + renderGroup('Living Standard additions', hm));
+  report.push('HTML: ' + hLevel + ' (core ' + count(hc) + '/' + hc.length + ', additions ' + count(hm) + '/' + hm.length + ')');
+
+  // --- CSS ---
+  const cc = runTests(CSS_CORE), cm = runTests(CSS_MODERN);
+  const hasSupports = !!(window.CSS && CSS.supports);
+  const cCore = count(cc) === cc.length, cModShare = count(cm) / cm.length;
+  const cLevel = !hasSupports ? 'CSS 2.1 (legacy)'
+    : !cCore ? 'Partial CSS3'
+    : cModShare >= 0.85 ? 'CSS3 + current modern CSS'
+    : cModShare >= 0.5 ? 'CSS3 + most modern CSS' : cModShare > 0 ? 'CSS3 + some modern CSS' : 'CSS3';
+  renderCard(document.getElementById('std-css'), 'CSS', cLevel, (count(cc) + count(cm)) / (cc.length + cm.length),
+    'CSS3 foundations ' + count(cc) + '/' + cc.length + ' · Modern CSS (Level 4+) ' + count(cm) + '/' + cm.length,
+    renderGroup('CSS3 foundations', cc) + renderGroup('Modern CSS (Level 4+)', cm));
+  report.push('CSS: ' + cLevel + ' (foundations ' + count(cc) + '/' + cc.length + ', modern ' + count(cm) + '/' + cm.length + ')');
+
+  // --- JavaScript ---
+  const es = ES.map((ed) => ({ ...ed, results: runTests(ed.tests) }));
+  let level = -1;
+  for (let i = 0; i < es.length; i++) { if (count(es[i].results) === es[i].results.length) level = i; else break; }
+  const all = es.reduce((n, ed) => n + ed.results.length, 0), passed = es.reduce((n, ed) => n + count(ed.results), 0);
+  let jLevel, jScore;
+  if (!canEval) {
+    jLevel = 'Unknown'; jScore = 'This page cannot run code probes (blocked by a Content-Security-Policy).';
+  } else {
+    jLevel = level < 0 ? 'ES5 (or older)' : 'ECMAScript ' + es[level].year;
+    const next = es[level + 1];
+    jScore = (level < 0 ? 'ES2015 is not fully supported' : 'Every edition up to ES' + es[level].year + ' is fully supported') +
+      (next && count(next.results) > 0 ? ' · ' + count(next.results) + '/' + next.results.length + ' of ' + next.label : '');
+  }
+  renderCard(document.getElementById('std-js'), 'JavaScript (ECMAScript)', jLevel, passed / all, jScore,
+    es.map((ed) => renderGroup(ed.label, ed.results)).join(''));
+  report.push('JavaScript: ' + jLevel + ' (' + jScore + ')');
+
+  // --- Raw ---
+  const raw = [
+    'User-Agent: ' + ua,
+    'Client Hints brands: ' + (uad ? JSON.stringify(brands) : 'not supported'),
+    'Platform: ' + ((highEntropy && highEntropy.platform) || (uad && uad.platform) || navigator.platform || 'n/a'),
+    'Vendor: ' + (navigator.vendor || '(empty)'),
+    'Language: ' + navigator.language,
+  ].join('\n');
+  document.getElementById('raw').textContent = raw;
+  report.push('', raw);
+
+  document.getElementById('copy').addEventListener('click', async () => {
+    const note = document.getElementById('copied');
+    try { await navigator.clipboard.writeText(report.join('\n')); note.textContent = 'Copied.'; }
+    catch (err) { note.textContent = 'Copy failed: select the text manually.'; }
+    setTimeout(() => { note.textContent = ''; }, 2500);
+  });
+}
+
+main();
+</script>
+</body>
+</html>
