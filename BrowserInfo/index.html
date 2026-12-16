@@ -102,6 +102,7 @@ const PARENTS = {
   chromium: { name: 'Chromium', note: 'the open-source project this browser is built from (Blink + V8)' },
   firefox:  { name: 'Mozilla Firefox', note: 'a fork of Firefox (Gecko)' },
   ios:      { name: 'Apple WebKit / Safari', note: 'a shell around WebKit, which Apple requires for iOS browsers' },
+  webkit:   { name: 'WebKit', note: 'the open-source engine behind Safari; this is a build that is not Safari itself' },
   system:   { name: 'The operating system’s web engine', note: 'this browser wraps the platform engine rather than shipping its own' },
 };
 
@@ -150,6 +151,13 @@ function identify(ua, brands, isBrave) {
   }
   if (info.name === 'Unknown browser' && isIOS(ua) && /AppleWebKit/.test(ua)) {
     info.name = 'iOS in-app browser (WebView)'; parentKey = 'ios';
+  } else if (info.name === 'Unknown browser' && /AppleWebKit/.test(ua) && !/Chrome|Chromium|Firefox/.test(ua)) {
+    // WebKit without the "Version/x Safari/x" tokens that real Safari always sends.
+    info.name = 'WebKit-based browser (unidentified)'; parentKey = 'webkit';
+    info.notes.push(/Windows|Linux|X11/.test(ua)
+      ? 'No "Safari/" token, and Safari does not exist on Windows or Linux, so this is a bare WebKit port: most likely Playwright\u2019s WebKit build / MiniBrowser, WebKitGTK or WPE.'
+      : 'No "Safari/" token: probably an app embedding WebKit (e.g. a WKWebView) rather than Safari itself.');
+    if (navigator.webdriver) info.notes.push('navigator.webdriver is true: this browser is being driven by automation.');
   }
 
   // Client Hints: the Chrome-family UA string is frozen ("120.0.0.0"), so prefer the full versions here.
@@ -380,6 +388,7 @@ const ES = [
 
 const runTests = (tests) => tests.map(([name, fn]) => ({ name, ok: safe(fn) }));
 const count = (r) => r.filter((t) => t.ok).length;
+const failed = (...groups) => groups.flat().filter((t) => !t.ok).map((t) => t.name);
 
 function renderGroup(title, results, sub) {
   return '<p class="grp">' + esc(title) + ' <span>' + count(results) + '/' + results.length +
@@ -387,10 +396,11 @@ function renderGroup(title, results, sub) {
     results.map((t) => '<li class="' + (t.ok ? 'y' : 'n') + '">' + esc(t.name) + '</li>').join('') + '</ul>';
 }
 
-function renderCard(el, title, level, pct, scoreText, groupsHtml) {
+function renderCard(el, title, level, pct, scoreText, groupsHtml, missing) {
   el.innerHTML = '<h2>' + esc(title) + '</h2><div class="level">' + esc(level) + '</div>' +
     '<div class="bar"><i style="width:' + Math.round(pct * 100) + '%"></i></div>' +
     '<div class="score">' + esc(scoreText) + '</div>' +
+    (missing && missing.length ? '<div class="score warn">Not supported: ' + esc(missing.join(', ')) + '</div>' : '') +
     '<details><summary>Show feature probes</summary>' + groupsHtml + '</details>';
 }
 
@@ -447,12 +457,12 @@ async function main() {
   // --- HTML ---
   const hc = runTests(HTML_CORE), hm = runTests(HTML_MODERN);
   const hCore = count(hc) === hc.length, hModShare = count(hm) / hm.length;
-  const hLevel = !hCore ? 'Partial HTML5'
+  const hLevel = !hCore ? (count(hc) / hc.length >= 0.75 ? 'HTML5 (nearly complete)' : 'Partial HTML5')
     : hModShare === 1 ? 'HTML Living Standard (current)'
     : hModShare >= 0.5 ? 'HTML5 + most of the Living Standard' : 'HTML5';
   renderCard(document.getElementById('std-html'), 'HTML', hLevel, (count(hc) + count(hm)) / (hc.length + hm.length),
     'HTML5 core ' + count(hc) + '/' + hc.length + ' · Living Standard additions ' + count(hm) + '/' + hm.length,
-    renderGroup('HTML5 core', hc) + renderGroup('Living Standard additions', hm));
+    renderGroup('HTML5 core', hc) + renderGroup('Living Standard additions', hm), failed(hc, hm));
   report.push('HTML: ' + hLevel + ' (core ' + count(hc) + '/' + hc.length + ', additions ' + count(hm) + '/' + hm.length + ')');
 
   // --- CSS ---
@@ -465,7 +475,7 @@ async function main() {
     : cModShare >= 0.5 ? 'CSS3 + most modern CSS' : cModShare > 0 ? 'CSS3 + some modern CSS' : 'CSS3';
   renderCard(document.getElementById('std-css'), 'CSS', cLevel, (count(cc) + count(cm)) / (cc.length + cm.length),
     'CSS3 foundations ' + count(cc) + '/' + cc.length + ' · Modern CSS (Level 4+) ' + count(cm) + '/' + cm.length,
-    renderGroup('CSS3 foundations', cc) + renderGroup('Modern CSS (Level 4+)', cm));
+    renderGroup('CSS3 foundations', cc) + renderGroup('Modern CSS (Level 4+)', cm), failed(cc, cm));
   report.push('CSS: ' + cLevel + ' (foundations ' + count(cc) + '/' + cc.length + ', modern ' + count(cm) + '/' + cm.length + ')');
 
   // --- JavaScript ---
@@ -483,7 +493,7 @@ async function main() {
       (next && count(next.results) > 0 ? ' · ' + count(next.results) + '/' + next.results.length + ' of ' + next.label : '');
   }
   renderCard(document.getElementById('std-js'), 'JavaScript (ECMAScript)', jLevel, passed / all, jScore,
-    es.map((ed) => renderGroup(ed.label, ed.results)).join(''));
+    es.map((ed) => renderGroup(ed.label, ed.results)).join(''), failed(...es.map((ed) => ed.results)));
   report.push('JavaScript: ' + jLevel + ' (' + jScore + ')');
 
   // --- Raw ---
