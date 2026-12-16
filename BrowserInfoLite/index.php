@@ -180,6 +180,15 @@ function detect($ua, $brands) {
         $r['engine'] = 'Dillo (built-in HTML and CSS renderer)';
         $r['js'] = 'None'; $r['jshow'] = 'Dillo has no JavaScript engine'; $r['claim'] = 'none';
         set_fixed($r, 'HTML 4.01 (partial)', 'CSS 2.1 (partial)', 'None (no JavaScript)', $tuinote);
+    } elseif (preg_match('/^chawan(?:\/([\w.+-]+))?(?:\s|$)/i', $ua, $m)) {
+        // Chawan sends just "chawan" by default (no version, no engine tokens).
+        $r['name'] = 'Chawan'; $r['ver'] = isset($m[1]) ? $m[1] : '';
+        $r['engine'] = 'Chawan (own HTML5 parser, CSS and layout engine)';
+        $r['js'] = 'QuickJS'; $r['jsver'] = ''; $r['claim'] = 'QuickJS';
+        $r['jshow'] = 'Chawan embeds QuickJS; scripting can be switched off in its configuration, and the version is not sent';
+        set_fixed($r, 'HTML5 parsing; partial HTML5 DOM (no audio/video, workers or geolocation)',
+            'CSS 2.1 plus some CSS3 (flexbox); character-cell layout', 'Modern ECMAScript (ES2023 or newer, from QuickJS)', $tuinote);
+        $r['notes'][] = 'Chawan sends only "chawan" as its User-Agent, so its version cannot be read from the request.';
     } elseif (preg_match('/^(Wget|curl|libwww-perl|python-requests|Python-urllib|Go-http-client|Java)\/?([\w.]*)/', $ua, $m)) {
         $r['name'] = $m[1] . ' (command-line / library HTTP client)'; $r['ver'] = $m[2];
         $r['engine'] = 'None (not a browser)'; $r['js'] = 'None'; $r['claim'] = 'none';
@@ -501,6 +510,8 @@ window.onerror = function () { return true; };
     if (W.opera) { return { name: 'Opera', text: 'Opera JavaScript engine' }; }
     try { o.x; } catch (e) {
       var stack = String(e.stack || '');
+      // QuickJS (Chawan) also prints "    at ..." frames, but names the top one <eval> and words errors in lower case
+      if (/^\s+at <eval>/m.test(stack) || /^cannot read property/.test(String(e.message || ''))) { return { name: 'QuickJS', text: 'QuickJS' }; }
       if (/^\s+at /m.test(stack)) { return { name: 'V8', text: 'V8' }; }
       if (typeof e.fileName === 'string' || typeof e.lineNumber !== 'undefined') { return { name: 'SpiderMonkey', text: 'SpiderMonkey' }; }
       if (typeof e.sourceURL !== 'undefined' || typeof e.line !== 'undefined') { return { name: 'JavaScriptCore', text: 'JavaScriptCore' }; }

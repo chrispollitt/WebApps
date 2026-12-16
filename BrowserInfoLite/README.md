@@ -2,7 +2,8 @@
 
 Second version of [BrowserInfo](../BrowserInfo/) for browsers that cannot run modern JavaScript:
 
-- text browsers with no JavaScript (Lynx, w3m, ELinks, Links, Dillo, NetSurf)
+- text browsers (Lynx, w3m, ELinks, Links, Dillo, NetSurf, Chawan); most have no JavaScript, Chawan
+  has QuickJS
 - Internet Explorer and Edge IE mode (IE 11 and the Trident engine family)
 - very old browsers (Netscape 4+, IE 4+, old Opera, Mosaic...)
 
@@ -40,8 +41,11 @@ cannot negotiate modern TLS.
   Windows an IE 11 User-Agent is most likely Edge IE mode; the page says so. The header
   `X-UA-Compatible: IE=edge` is sent so IE mode uses the newest document mode.
 - IE 7 and older put no `Trident/` token in the User-Agent, so no engine version is shown for them.
+- Chawan sends only `chawan` as its User-Agent (no version), so the page shows no version for it. Its
+  JavaScript engine (QuickJS) is recognised by behaviour: stack frames start `at <eval>` and error
+  messages are lower case.
 - Header values are reduced to printable ASCII before being echoed, so a hostile User-Agent cannot
   inject terminal escape sequences into a text browser.
-- Tested here with Lynx, w3m, ELinks, Links, and Chromium, plus synthetic User-Agents for IE 6/8/11,
+- Tested here with Lynx, w3m, ELinks, Links, Chawan 0.5.4 (WSL Ubuntu 24.04), and Chromium, plus synthetic User-Agents for IE 6/8/11,
   Netscape 4/7, Opera 9/12, Firefox, Safari and iOS. The inline script was checked to parse as ES3.
   It has **not** been run in a real IE or Netscape.
