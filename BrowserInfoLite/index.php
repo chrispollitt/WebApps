@@ -180,10 +180,19 @@ function detect($ua, $brands) {
         $r['engine'] = 'Dillo (built-in HTML and CSS renderer)';
         $r['js'] = 'None'; $r['jshow'] = 'Dillo has no JavaScript engine'; $r['claim'] = 'none';
         set_fixed($r, 'HTML 4.01 (partial)', 'CSS 2.1 (partial)', 'None (no JavaScript)', $tuinote);
-    } elseif (preg_match('/\bArachne\b(?:[\/ ;]+v?([\d]+(?:\.[\d]+)*))?/i', $ua, $m)) {
-        // Arachne: graphical web browser for MS-DOS (Michal Polak, later GPL). Checked before the generic
-        // "Mozilla/x (compatible; ...)" handling because it announces itself that way.
+    } elseif (preg_match('/Arachne(?:[\/ ;]+v?(\d+(?:\.\d+)*))?/i', $ua, $m)) {
+        // Arachne: graphical web browser for MS-DOS (Michal Polak, later GPL). Real UA seen:
+        //   "xChaos_Arachne/5.1.95;GPL,387+ (www.glennmcc.org)"  = Arachne 1.95, GPL edition, needs a 387+ FPU.
+        // The leading "5." is a Mozilla-style prefix, so "5.1.95" is shown as "1.95". No \b before the
+        // name because "xChaos_Arachne" has none ("_" is a word character).
         $r['name'] = 'Arachne'; $r['ver'] = isset($m[1]) ? $m[1] : '';
+        if (preg_match('/^5\.(\d+\.\d+)$/', $r['ver'], $v)) { $r['ver'] = $v[1]; }
+        if (preg_match('/Arachne[^;]*;\s*(GPL|Commercial|Shareware)\b[,;\s]*(\d+\+)?/i', $ua, $ed)) {
+            $r['notes'][] = 'Edition: ' . $ed[1] . (isset($ed[2]) && $ed[2] !== '' ? '; build for ' . $ed[2] . ' (a 387 or newer maths coprocessor)' : '') . '.';
+        }
+        if (preg_match('/\((www\.[\w.-]+)\)/', $ua, $s)) {
+            $r['notes'][] = 'This build names ' . $s[1] . ' in its User-Agent.';
+        }
         $r['engine'] = 'Arachne (built-in HTML renderer for MS-DOS)';
         $r['js'] = 'None'; $r['jshow'] = 'Arachne has no JavaScript engine'; $r['claim'] = 'none';
         set_fixed($r, 'HTML 3.2 core plus frames, tables and forms; little HTML 4 or HTML5',

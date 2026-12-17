@@ -44,6 +44,9 @@ cannot negotiate modern TLS.
 - Chawan sends only `chawan` as its User-Agent (no version), so the page shows no version for it. Its
   JavaScript engine (QuickJS) is recognised by behaviour: stack frames start `at <eval>` and error
   messages are lower case.
+- Arachne (MS-DOS) sends `xChaos_Arachne/5.1.95;GPL,387+ (www.glennmcc.org)`: that is Arachne 1.95, the
+  leading `5.` being a Mozilla-style prefix. The name has no word boundary before it (`xChaos_`), so
+  the match is not anchored with `\b`.
 - Header values are reduced to printable ASCII before being echoed, so a hostile User-Agent cannot
   inject terminal escape sequences into a text browser.
 - Tested here with Lynx, w3m, ELinks, Links, Chawan 0.5.4 (WSL Ubuntu 24.04), and Chromium, plus synthetic User-Agents for IE 6/8/11,
