@@ -5,7 +5,7 @@ Second version of [BrowserInfo](../BrowserInfo/) for browsers that cannot run mo
 - text browsers (Lynx, w3m, ELinks, Links, Dillo, NetSurf, Chawan); most have no JavaScript, Chawan
   has QuickJS
 - Internet Explorer and Edge IE mode (IE 11 and the Trident engine family)
-- very old browsers (Netscape 4+, IE 4+, old Opera, Mosaic...)
+- very old browsers (Netscape 4+, IE 4+, old Opera, Mosaic, Arachne for MS-DOS...)
 
 It shows the same things: browser name/version, parent browser, HTML/CSS engine, JavaScript engine,
 and HTML / CSS / ECMAScript support.

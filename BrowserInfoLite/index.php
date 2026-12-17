@@ -180,6 +180,15 @@ function detect($ua, $brands) {
         $r['engine'] = 'Dillo (built-in HTML and CSS renderer)';
         $r['js'] = 'None'; $r['jshow'] = 'Dillo has no JavaScript engine'; $r['claim'] = 'none';
         set_fixed($r, 'HTML 4.01 (partial)', 'CSS 2.1 (partial)', 'None (no JavaScript)', $tuinote);
+    } elseif (preg_match('/\bArachne\b(?:[\/ ;]+v?([\d]+(?:\.[\d]+)*))?/i', $ua, $m)) {
+        // Arachne: graphical web browser for MS-DOS (Michal Polak, later GPL). Checked before the generic
+        // "Mozilla/x (compatible; ...)" handling because it announces itself that way.
+        $r['name'] = 'Arachne'; $r['ver'] = isset($m[1]) ? $m[1] : '';
+        $r['engine'] = 'Arachne (built-in HTML renderer for MS-DOS)';
+        $r['js'] = 'None'; $r['jshow'] = 'Arachne has no JavaScript engine'; $r['claim'] = 'none';
+        set_fixed($r, 'HTML 3.2 core plus frames, tables and forms; little HTML 4 or HTML5',
+            'None (stylesheets are essentially ignored)', 'None (no JavaScript)', $tuinote);
+        $r['notes'][] = 'Arachne is a graphical browser that runs under MS-DOS (386 or newer). It cannot do modern TLS, so it needs plain HTTP.';
     } elseif (preg_match('/^chawan(?:\/([\w.+-]+))?(?:\s|$)/i', $ua, $m)) {
         // Chawan sends just "chawan" by default (no version, no engine tokens).
         $r['name'] = 'Chawan'; $r['ver'] = isset($m[1]) ? $m[1] : '';
