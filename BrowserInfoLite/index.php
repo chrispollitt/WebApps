@@ -198,6 +198,14 @@ function detect($ua, $brands) {
         set_fixed($r, 'HTML 3.2 core plus frames, tables and forms; little HTML 4 or HTML5',
             'None (stylesheets are essentially ignored)', 'None (no JavaScript)', $tuinote);
         $r['notes'][] = 'Arachne is a graphical browser that runs under MS-DOS (386 or newer). It cannot do modern TLS, so it needs plain HTTP.';
+    } elseif (preg_match('/\bMicroWeb(?:[\/ ]+v?(\d+(?:\.\d+)*))?/i', $ua, $m)) {
+        // MicroWeb: small 16-bit real-mode graphical browser for DOS. Real UA seen: "MicroWeb 2.1".
+        $r['name'] = 'MicroWeb'; $r['ver'] = isset($m[1]) ? $m[1] : '';
+        $r['engine'] = 'MicroWeb (built-in HTML renderer for MS-DOS)';
+        $r['js'] = 'None'; $r['jshow'] = 'MicroWeb has no JavaScript engine'; $r['claim'] = 'none';
+        set_fixed($r, 'Basic HTML (a small subset of HTML 3.2: text, links, lists, images; little else)',
+            'None (stylesheets are ignored)', 'None (no JavaScript)', $tuinote);
+        $r['notes'][] = 'MicroWeb is a lightweight graphical browser for MS-DOS that runs in 16-bit real mode on very modest hardware. It cannot do modern TLS, so it needs plain HTTP.';
     } elseif (preg_match('/^chawan(?:\/([\w.+-]+))?(?:\s|$)/i', $ua, $m)) {
         // Chawan sends just "chawan" by default (no version, no engine tokens).
         $r['name'] = 'Chawan'; $r['ver'] = isset($m[1]) ? $m[1] : '';
